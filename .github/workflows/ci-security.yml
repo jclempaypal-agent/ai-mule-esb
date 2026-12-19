@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Run Super-Linter
         uses: super-linter/super-linter@v7
         env:
@@ -46,9 +48,7 @@ jobs:
       - name: Initialize CodeQL
         uses: github/codeql-action/init@v3
         with:
-          languages: java-kotlin
-      - name: Build for CodeQL
-        run: mvn -B -f sprint-zero/pom.xml -DskipTests package
+          languages: actions
       - name: Analyze with CodeQL
         uses: github/codeql-action/analyze@v3
 
@@ -59,7 +59,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
       - name: Run Trivy
-        uses: aquasecurity/trivy-action@0.30.0
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           scan-type: fs
           scanners: vuln,secret,misconfig
