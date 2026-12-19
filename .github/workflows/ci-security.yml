@@ -1,0 +1,79 @@
+---
+name: CI Security and Quality
+
+"on":
+  push:
+    branches:
+      - main
+      - "AB#*"
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install lint tools
+        run: |
+          npm install --global markdownlint-cli prettier
+          python -m pip install --upgrade pip yamllint
+      - name: Lint markdown
+        run: markdownlint README.md
+      - name: Lint YAML
+        run: yamllint .github/workflows/ci-security.yml
+      - name: Prettier checks
+        run: prettier --check README.md .github/workflows/ci-security.yml
+
+  dependency-review:
+    name: Dependency Review (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@v5
+
+  codeql:
+    name: CodeQL (GitHub Code Scanning)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: actions
+      - name: Analyze with CodeQL
+        uses: github/codeql-action/analyze@v4
+
+  trivy:
+    name: Trivy Filesystem Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Run Trivy
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          scan-type: fs
+          scanners: vuln,secret,misconfig
+          format: sarif
+          output: trivy-results.sarif
+          severity: HIGH,CRITICAL
+      - name: Upload Trivy SARIF
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: trivy-results.sarif
