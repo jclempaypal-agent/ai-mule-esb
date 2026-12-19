@@ -1,0 +1,13 @@
+VARCHK
+
+Write-Host "semver properties`n"
+Set-Content src\main\resources\properties\manifest.properties "semver=${artifactPrefix}.${BUILDNUMBER}"
+
+Write-Host "Configure settings for maven cache`n"
+& $SOLUTIONROOT\customLocal\user-config.ps1
+
+# Write-Host "Execute Unit Tests`n"
+# mvn clean verify -D"RELEASE_ID=munit"
+
+Write-Host "Build the application`n"
+mvn --batch-mode clean package -DskipMunitTests

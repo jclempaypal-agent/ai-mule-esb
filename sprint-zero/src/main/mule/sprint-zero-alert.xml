@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:sns="http://www.mulesoft.org/schema/mule/sns"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:azure-service-bus-messaging="http://www.mulesoft.org/schema/mule/azure-service-bus-messaging"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+		xmlns:xml-module="http://www.mulesoft.org/schema/mule/xml-module"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/azure-service-bus-messaging http://www.mulesoft.org/schema/mule/azure-service-bus-messaging/current/mule-azure-service-bus-messaging.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+		http://www.mulesoft.org/schema/mule/xml-module http://www.mulesoft.org/schema/mule/xml-module/current/mule-xml-module.xsd
+		http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/current/mule-sns.xsd
+		">
+
+	<flow name="sprint-zero-alert" doc:id="d8b81a2e-938b-44ab-8577-1ccdac185019" >
+	    <azure-service-bus-messaging:message-listener ackMode="MANUAL" doc:name="Message listener" doc:id="064280a8-1386-4345-8923-1c1867f6a0ae" config-ref="Azure_Service_Bus_Messaging_Connector_Config" destinationName="${AZURE_SB_QUEUENAME}"/>
+		<ee:transform doc:name="Prepare incoming payload diagnostics" doc:id="c9f8b6f3-9d0b-4e4e-8a0a-0cf6c9c0a1ee">
+			<ee:variables>
+				<ee:set-variable variableName="incomingAlertDetails"><![CDATA[%dw 2.0
+output application/json
+---
+{
+	"payloadPresent": payload != null,
+	"messageId": attributes.messageId default null,
+	"correlationId": attributes.correlationId default null,
+	"lockToken": attributes.lockToken default null,
+	"deliveryCount": attributes.deliveryCount default null
+}]]></ee:set-variable>
+				<!-- sns:publish replaces attributes, so keep the lock token for ACK/NACK -->
+				<ee:set-variable variableName="lockToken"><![CDATA[%dw 2.0
+output application/java
+---
+attributes.lockToken]]></ee:set-variable>
+			</ee:variables>
+		</ee:transform>
+		<logger level="INFO" doc:name="Log incoming XML" doc:id="a5f05861-f867-4578-af73-c2700778a96d" message="#[output application/json --- { 'Incoming Alert Details': vars.incomingAlertDetails }]"/>
+
+		<ee:transform doc:name="Extract SOAP notification" doc:id="5a3ea1c3-6d1b-4f71-8ae9-5f3bb5fbe0a5">
+			<ee:message>
+				<ee:set-payload><![CDATA[%dw 2.0
+output application/xml
+ns soap http://schemas.xmlsoap.org/soap/envelope/
+ns web http://www.webserviceX.NET
+var xmlPayload = if (payload == null)
+		null
+	else if (payload is Object)
+		payload
+	else
+		read(payload, "application/xml")
+---
+{
+  web#NotifyNotification: {
+    web#NotificationGroup: if (xmlPayload != null)
+        xmlPayload.soap#Envelope.soap#Body.web#NotifyNotification.web#NotificationGroup
+      else
+        null,
+    web#Message: if (xmlPayload != null)
+        xmlPayload.soap#Envelope.soap#Body.web#NotifyNotification.web#Message
+      else
+        null
+  }
+}]]></ee:set-payload>
+			</ee:message>
+		</ee:transform>
+
+		<xml-module:validate-schema doc:name="Validate against Notification.xsd" schemas="schemas/Notification.xsd" />
+
+		<ee:transform doc:name="XML to JSON" doc:id="af56bc31-cc02-4e1e-a8b5-b882dcd4706a">
+		    <ee:message>
+		        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+ns ws http://www.webserviceX.NET
+---
+{
+    notificationGroup: payload.ws#NotifyNotification.ws#NotificationGroup,
+    message: payload.ws#NotifyNotification.ws#Message
+}]]>
+				</ee:set-payload>
+		    </ee:message>
+		</ee:transform>
+
+		<logger level="INFO" doc:name="Forward to SMS Gateway" doc:id="2bb61c5c-9112-4a31-9049-a7ffc1cf05a8" message="#[output application/json ---&#10;{&#10;   'SMS Alert Details': {&#10;       &quot;body&quot;: write(payload, 'application/json')&#10;   }&#10;}]" />
+		<flow-ref doc:name="Publish to Amazon SNS" doc:id="8c0e1fec-c15c-40a7-9110-ac411266ee1f" name="publish-notification-to-sns" />
+
+	</flow>
+
+	<sub-flow name="publish-notification-to-sns" doc:id="dc047558-5d95-45a5-a38f-f09ad4f8a379" >
+		<try doc:name="Try" doc:id="e22e5d22-50cd-4983-bb5b-b1c47472b045" >
+	
+			<until-successful maxRetries="3" doc:name="Until Successful" doc:id="2dfabb0e-138e-497b-b7cb-56e18e566303" millisBetweenRetries="30000">
+				<sns:publish doc:name="Publish message to SNS topic" doc:id="360c4f02-e6a4-4d94-887c-caee792bd2ee" config-ref="Amazon_SNS_Configuration" topicArn="${AWS_SNS_TOPIC_ARN}">
+					<sns:message><![CDATA[#[payload.message]]]></sns:message>
+				</sns:publish>
+			</until-successful>
+			<azure-service-bus-messaging:complete-message doc:name="Complete Message (ACK)" config-ref="Azure_Service_Bus_Messaging_Connector_Config" lockToken="#[vars.lockToken]" />
+	
+			<error-handler>
+			    <!-- Once retries exhausted, then throw an error -->
+			    <on-error-continue type="MULE:RETRY_EXHAUSTED" logException="false" doc:name="Connection Errors" enableNotifications="true">
+						<logger level="WARN" doc:name="Warn and Continue" doc:id="ed2a3542-aa47-4640-9aae-45b9cadd1014"
+							message="#[output application/json ---&#10;{&#10;   'Abandon Message': {&#10;       'lockToken': vars.lockToken,&#10;       'reason': 'SNS publish retries exhausted'&#10;   }&#10;} ]" 
+						/>
+						<azure-service-bus-messaging:abandon-message doc:name="Abandon Message (NACK)" config-ref="Azure_Service_Bus_Messaging_Connector_Config" lockToken="#[vars.lockToken]" />
+                    <logger level="INFO" doc:name="Abandon Confirmed" message="#[output application/json ---&#10;{&#10;   'Abandoned Message': {&#10;       'lockToken': vars.lockToken,&#10;       'deliveryCount': attributes.deliveryCount default 0 + 1,&#10;       'reason': 'SNS publish retries exhausted'&#10;   }&#10;} ]" />
+			    </on-error-continue>
+	
+			    <on-error-propagate type="MULE:SOURCE_RESPONSE_SEND" logException="false" doc:name="Azure Service Bus Response" enableNotifications="true">
+						<logger level="WARN" doc:name="Warn and Continue" doc:id="00b191fc-48ee-435b-8b96-c7f48ace2ffd"
+							message="Failed to send response to Azure SB. Will nack for redelivery/DLQ." 
+						/>
+			    </on-error-propagate>
+		
+		        <!-- All other errors, i.e. will be retried, log a warning -->
+		        <on-error-propagate type="ANY" logException="true" doc:name="Catch All Others" enableNotifications="true" >
+						<logger level="ERROR" doc:name="Error and Propagate" doc:id="fd7a038a-1f7f-4b1e-bcdd-a9f9a7761c33"
+							message="Unexpected error: #[error.description]"
+						/>
+		        </on-error-propagate>
+		    </error-handler>
+		</try>
+	</sub-flow>
+</mule>

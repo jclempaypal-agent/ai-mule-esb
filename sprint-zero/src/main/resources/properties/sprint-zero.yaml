@@ -1,0 +1,9 @@
+public:
+  http:
+    listener:
+      port: "8081"
+      base: "/v1/esb"
+
+aws:
+  sns:
+    region: "us-east-1"

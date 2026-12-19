@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:api-gateway="http://www.mulesoft.org/schema/mule/api-gateway"
+      xmlns:azure-service-bus-messaging="http://www.mulesoft.org/schema/mule/azure-service-bus-messaging"
+    xmlns:sns="http://www.mulesoft.org/schema/mule/sns"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+        http://www.mulesoft.org/schema/mule/azure-service-bus-messaging http://www.mulesoft.org/schema/mule/azure-service-bus-messaging/current/mule-azure-service-bus-messaging.xsd
+        http://www.mulesoft.org/schema/mule/sns http://www.mulesoft.org/schema/mule/sns/current/mule-sns.xsd
+        ">
+
+    <api-gateway:autodiscovery apiId="${API_ID}" flowRef="sprint-zero-health-check-version" />
+
+    <configuration-properties doc:name="Configuration properties"
+        doc:id="e952bf24-9811-45ef-a961-7c31242deaed"
+        file="properties\sprint-zero.yaml" />
+
+    <configuration-properties doc:name="Build Manifest"
+        doc:id="6ab1961f-9a56-4a8c-b234-734c97e09308"
+        file="properties\manifest.properties" />
+
+    <http:listener-config name="HTTP_Listener_config"
+        doc:name="HTTP Listener config"
+        doc:id="7852a54d-9e21-4854-bf36-2b4b355addc5">
+        <http:listener-connection host="0.0.0.0" port="${public.http.listener.port}" />
+    </http:listener-config>
+
+    <azure-service-bus-messaging:config
+        name="Azure_Service_Bus_Messaging_Connector_Config"
+        doc:name="Azure Service Bus Messaging Connector Config"
+        doc:id="4fafb56d-f1bb-4ef6-b1bb-4873dee811e2">
+        <azure-service-bus-messaging:sas-connection
+            namespace="${AZURE_SB_NAMESPACE}"
+            sharedAccessKeyName="${AZURE_SB_SHAREDACCESSKEYNAME}"
+            sharedAccessKey="${AZURE_SB_SHAREDACCESSKEYVALUE}" />
+    </azure-service-bus-messaging:config>
+
+    <sns:config name="Amazon_SNS_Configuration" doc:name="Amazon SNS Configuration" doc:id="61a77d71-7439-4485-a6d7-9094e494dc19" >
+        <sns:basic-connection accessKey="${AWS_ACCESS_KEY_ID}" secretKey="${AWS_SECRET_ACCESS_KEY}" region="${AWS_REGION}" />
+    </sns:config>
+
+</mule>

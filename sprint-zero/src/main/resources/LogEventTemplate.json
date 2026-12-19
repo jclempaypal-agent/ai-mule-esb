@@ -1,0 +1,8 @@
+{
+  "timestamp": "${json:timeMillis}",
+  "level": "${json:level}",
+  "thread": "${json:threadName}",
+  "logger": "${json:loggerName}",
+  "message": "${json:message}",
+  "context": "${json:contextMap}"
+}

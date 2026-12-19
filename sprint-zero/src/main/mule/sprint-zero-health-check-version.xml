@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd
+        http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+      ">
+
+	<flow name="sprint-zero-health-check-version" doc:id="6ba22b46-f578-44e0-b761-6b5d57d5f3d9">
+
+        <!-- Listener -->
+        <http:listener doc:name="Listener" path="${public.http.listener.base}/version" config-ref="HTTP_Listener_config" >
+		    <http:response
+		        statusCode="#[vars.httpStatus default 200]">
+		        <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+		    </http:response>
+		    <http:error-response
+		        statusCode="#[vars.httpStatus default 500]">
+		        <http:body><![CDATA[#[payload]]]></http:body>
+		        <http:headers><![CDATA[#[vars.outboundHeaders default {}]]]></http:headers>
+		    </http:error-response>
+        </http:listener>
+
+        <!-- Common variables -->
+		<set-variable variableName="correlationID" value="#[attributes.headers['X-Correlation-ID'] default attributes.headers['X-ARR-LOG-ID']]" />
+
+        <!-- Method check -->
+		<choice doc:name="Check Method">
+            <!-- HEAD -->
+            <when expression="#[attributes.method == 'HEAD']">
+				<set-payload value="#['']"/>
+				<set-variable value="#[{ 'X-Correlation-ID': vars.correlationID}]" doc:name="Set outboundHeaders" doc:id="6ebca921-7a1e-4a65-925c-909df5bbc750" variableName="outboundHeaders" />
+			</when>
+
+            <!-- GET -->
+            <when expression="#[attributes.method == 'GET']">
+				<flow-ref name="conditional-input-logging" doc:name="Input Logging" />
+				<set-variable variableName="semver" value="${semver}" doc:name="Set semver"/>
+				<set-variable variableName="RELEASE_ID" value="${RELEASE_ID}" doc:name="Set RELEASE_ID"/>
+				<ee:transform doc:name="version build">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    release: vars.RELEASE_ID,
+    semver: vars.semver
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+		        <set-variable value="#[{ 'X-Correlation-ID': vars.correlationID}]" doc:name="Set outboundHeaders" doc:id="e2dabd71-1823-4224-9e4d-6162b1ed303b" variableName="outboundHeaders" />
+				<flow-ref name="info-response-logger" doc:name="Version Check Response" />
+            
+</when>
+
+            <!-- Unsupported -->
+            <otherwise>
+                <flow-ref doc:name="Input Logging" doc:id="4dfcb13d-3260-496f-9391-5e1fb1a57656" name="conditional-input-logging" />
+				<ee:transform doc:name="Set Error Payload">
+                    <ee:message>
+                        <ee:set-payload><![CDATA[%dw 2.0
+output application/json
+---
+{
+    error: "Method " ++ attributes.method ++ " not allowed",
+    allowedMethods: ["GET", "HEAD"]
+}]]></ee:set-payload>
+                    </ee:message>
+                </ee:transform>
+                <set-variable variableName="httpStatus" value="405" doc:name="Set httpStatus to 405"/>
+				<set-variable value="#[{ 'X-Correlation-ID': vars.correlationID, 'Allow': ['GET', 'HEAD'] joinBy ',' }]" variableName="outboundHeaders" doc:name="Set outboundHeaders including allow" />
+		        <flow-ref name="warn-response-logger" doc:name="Unsupported Version Check Method Response" />
+			</otherwise>
+        </choice>
+
+        <!-- Apply HTTP status + Allow header for 405 -->
+
+    </flow>
+
+</mule>

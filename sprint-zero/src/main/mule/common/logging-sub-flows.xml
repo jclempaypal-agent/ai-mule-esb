@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<mule xmlns:ee="http://www.mulesoft.org/schema/mule/ee/core"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/api-gateway http://www.mulesoft.org/schema/mule/api-gateway/current/mule-api-gateway.xsd
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/ee/core http://www.mulesoft.org/schema/mule/ee/core/current/mule-ee.xsd">
+
+    <sub-flow name="conditional-input-logging" doc:id="23e5521b-0f65-4b99-ac46-b32d55a250d5" >
+		<logger level="INFO" doc:name="Inbound Request Message INFO" message="#[output application/json ---&#10;{&#10;   'Incoming Request Details': {&#10;       'URI': attributes.requestUri,&#10;       'HTTP Method': attributes.method,&#10;       'X-Correlation-ID': attributes.headers['X-Correlation-ID'],&#10;       &quot;body&quot;: payload.^raw as String&#10;   }&#10;}]" />
+		<logger level="DEBUG" doc:name="Inbound Request Authorisation DEBUG" category="org.opennz.sensitive" message="#[output application/json ---&#10;{&#10;   'Incoming Request Details': {&#10;       'X-Correlation-ID': (attributes.headers['X-Correlation-ID'] default attributes.headers['X-ARR-LOG-ID']),&#10;       'Authorization': (attributes.headers['Authorization'])&#10;   }&#10;}]" />
+	</sub-flow>
+	<sub-flow name="info-response-logger" doc:id="01184bcb-b6c2-495b-ae5a-cac0c07c9f12" >
+		<logger level="INFO" doc:name="Response Logging" doc:id="95db27d3-99a0-4bd1-88de-3d5507d6859b" message="#[output application/json ---&#10;{&#10;   'Outgoing Response Details': {&#10;       'httpStatus': vars.httpStatus,&#10;       'outboundHeaders': vars.outboundHeaders,&#10;       'Body': payload&#10;   }&#10;}]" />
+	</sub-flow>
+	<sub-flow name="warn-response-logger" doc:id="e79fc6fc-0b37-4100-b41a-f828f11aaf84" >
+		<logger level="WARN" doc:name="Response Logging" doc:id="5cae661e-b1ea-4076-823a-8fe591f0024b" message="#[output application/json ---&#10;{&#10;   'Outgoing Response Details': {&#10;       'httpStatus': vars.httpStatus,&#10;       'outboundHeaders': vars.outboundHeaders,&#10;       'Body': payload&#10;   }&#10;}]" />
+	</sub-flow>
+</mule>
