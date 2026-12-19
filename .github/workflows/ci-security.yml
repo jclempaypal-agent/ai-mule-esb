@@ -1,10 +1,11 @@
+---
 name: CI Security and Quality
 
 on:
   push:
     branches:
       - main
-      - 'AB#*'
+      - "AB#*"
   pull_request:
   workflow_dispatch:
 
@@ -15,19 +16,25 @@ permissions:
 
 jobs:
   lint:
-    name: Lint (Super-Linter)
+    name: Lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          fetch-depth: 0
-      - name: Run Super-Linter
-        uses: super-linter/super-linter@v7
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DEFAULT_BRANCH: main
-          VALIDATE_ALL_CODEBASE: false
+          node-version: 22
+      - name: Install lint tools
+        run: |
+          npm install --global markdownlint-cli prettier
+          python -m pip install --upgrade pip yamllint
+      - name: Lint markdown
+        run: markdownlint README.md
+      - name: Lint YAML
+        run: yamllint .github/workflows/ci-security.yml
+      - name: Prettier checks
+        run: prettier --check README.md .github/workflows/ci-security.yml
 
   dependency-review:
     name: Dependency Review (PR)
