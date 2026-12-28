@@ -13,8 +13,8 @@
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-		<app.runtime>4.9.16</app.runtime>
-		<mule.maven.plugin.version>4.3.0</mule.maven.plugin.version>
+		<app.runtime>4.13.2</app.runtime>
+		<mule.maven.plugin.version>4.10.5</mule.maven.plugin.version>
 		<org.apache.logging.log4j.version>2.26.1</org.apache.logging.log4j.version>
 		<munit.version>3.4.0</munit.version>
 	</properties>
